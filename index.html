@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kỹ Năng Điều Phối Họp Hiệu Quả - SPA</title>
+    
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@300;400;500;700&display=swap');
+
+        :root {
+            --font-primary: 'Oswald', sans-serif;
+            --color-orange: #FF9800;
+            --color-green: #009688;
+            --color-blue-dark: #1a237e;
+            --color-blue-light: #5C6BC0;
+        }
+
+        body {
+            font-family: var(--font-primary);
+            /* Nền ảnh môi trường làm việc mờ */
+            background-image: linear-gradient(rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.85)), url('https://images.unsplash.com/photo-1522071820081-009f0129c71c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wzNjAzNTV8MHwxfHNlYXJjaHwxfHxtb2Rlcm4lMjB0ZWFtJTIwY29sbGFib3JhdGlvbnxlbnwwfHx8fDE3MzExNzEwNzF8MA&ixlib=rb-4.0.3&q=80&w=1920');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            color: #E0E0E0;
+        }
+
+        /* Container chính cho toàn bộ trải nghiệm */
+        #presentation-container {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            padding: 2rem;
+            box-sizing: border-box;
+        }
+
+        /* Thẻ Slide (Sân khấu) */
+        .slide-card {
+            width: 100%;
+            max-width: 1100px; /* Tăng kích thước tối đa cho nội dung */
+            aspect-ratio: 16 / 9;
+            background-color: #111827; /* Nền tối cho card */
+            border-radius: 0.75rem;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 10px 10px -5px rgba(0, 0, 0, 0.4);
+            overflow: hidden;
+            position: relative;
+            transform: scale(0.95);
+            transition: transform 0.3s ease-in-out;
+        }
+        
+        /* Khi ở chế độ fullscreen, card sẽ vừa khít */
+        body:fullscreen #presentation-container {
+            padding: 0;
+        }
+        body:fullscreen .slide-card {
+            max-width: 100%;
+            height: 100vh;
+            border-radius: 0;
+            transform: scale(1);
+            aspect-ratio: auto;
+        }
+
+        .slide {
+            width: 100%;
+            height: 100%;
+            padding: 4rem 5rem; /* Tăng padding cho không gian thoáng */
+            display: none; /* Ẩn theo mặc định */
+            flex-direction: column;
+            justify-content: center;
+            align-items: flex-start;
+            opacity: 0;
+            transition: opacity 0.6s ease-in-out;
+            position: absolute;
+            top: 0;
+            left: 0;
+            font-size: 24pt; /* Tăng font size cơ bản */
+            line-height: 1.4;
+        }
+
+        .slide.active {
+            display: flex;
+            opacity: 1;
+            z-index: 10;
+        }
+
+        /* Các lớp điều khiển BÊN NGOÀI slide-card */
+        .controls-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 20;
+            pointer-events: none; /* Cho phép click xuyên qua */
+            opacity: 1;
+            transition: opacity 0.3s ease-in-out;
+        }
+
+        .controls-overlay.hidden {
+            opacity: 0;
+        }
+
+        /* Nút điều hướng */
+        .nav-arrow {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background-color: rgba(255, 255, 255, 0.1);
+            color: white;
+            padding: 1rem;
+            border-radius: 50%;
+            cursor: pointer;
+            pointer-events: all; /* Kích hoạt lại pointer */
+            transition: all 0.2s;
+        }
+        .nav-arrow:hover {
+            background-color: var(--color-orange);
+        }
+        #prev-slide { left: 2rem; }
+        #next-slide { right: 2rem; }
+
+        /* Thanh tiến trình */
+        #progress-bar {
+            position: absolute;
+            bottom: 2.5rem;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 0.75rem;
+            pointer-events: all;
+        }
+        .progress-dot {
+            width: 12px;
+            height: 12px;
+            background-color: rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .progress-dot:hover {
+            background-color: rgba(255, 255, 255, 0.7);
+        }
+        .progress-dot.active {
+            background-color: var(--color-orange);
+            transform: scale(1.2);
+        }
+
+        /* Số trang */
+        #page-number {
+            position: absolute;
+            bottom: 2.25rem;
+            right: 3rem;
+            font-size: 1rem;
+            color: rgba(255, 255, 255, 0.5);
+            pointer-events: all;
+        }
+
+        /* Nút xuất file */
+        #export-controls {
+            position: absolute;
+            bottom: 2.25rem;
+            left: 3rem;
+            display: flex;
+            gap: 0.5rem;
+            pointer-events: all;
+        }
+        .export-btn {
+            background-color: rgba(255, 255, 255, 0.1);
+            color: white;
+            padding: 0.25rem 0.5rem;
+            font-size: 0.75rem;
+            border-radius: 0.25rem;
+            cursor: pointer;
+        }
+        .export-btn:hover {
+            background-color: var(--color-green);
+        }
+
+        /* Footer */
+        #app-footer {
+            position: fixed;
+            bottom: 0.5rem;
+            width: 100%;
+            text-align: center;
+            font-size: 0.75rem;
+            color: rgba(255, 255, 255, 0.3);
+            z-index: 1;
+        }
+
+        /* Hiệu ứng Xuất hiện (Build) */
+        .build > * {
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.4s ease-out;
+        }
+        .build > .visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Tiện ích Tailwind */
+        h1 { font-size: 3.5rem; font-weight: 700; line-height: 1.2; margin-bottom: 1rem; color: white; }
+        h2 { font-size: 2.5rem; font-weight: 500; margin-bottom: 0.75rem; color: var(--color-orange); }
+        h3 { font-size: 1.75rem; font-weight: 500; margin-bottom: 1rem; color: var(--color-blue-light); }
+        p, li { font-size: 1.5rem; /* Tăng font cho dễ đọc */ }
+        [contenteditable]:focus {
+            outline: 2px solid var(--color-orange);
+            background-color: rgba(255, 152, 0, 0.1);
+            border-radius: 4px;
+        }
+
+        /* Các loại slide chuyên biệt */
+        
+        /* Slide Tiêu đề */
+        .slide-title {
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            background-size: cover;
+            background-position: center;
+        }
+        .slide-title h1 { font-size: 5rem; }
+        .slide-title h3 { font-size: 2rem; color: white; }
+
+        /* Slide Mục lục / Mục tiêu */
+        .slide-toc ul {
+            list-style-type: none;
+            padding-left: 0;
+        }
+        .slide-toc li {
+            font-size: 2rem;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+        }
+        .slide-toc i {
+            font-size: 2rem;
+            color: var(--color-orange);
+            margin-right: 1.5rem;
+            flex-shrink: 0;
+        }
+        
+        /* Slide Tiêu đề Phần */
+        .slide-section-title {
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            border: 4px solid var(--color-blue-light);
+        }
+        .slide-section-title h2 { font-size: 4rem; color: var(--color-blue-light); }
+        
+        /* Slide So sánh */
+        .comparison-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            width: 100%;
+        }
+        .comparison-col {
+            padding: 1.5rem;
+            border-radius: 0.5rem;
+        }
+        .col-wrong {
+            border: 2px solid #EF4444; /* red-500 */
+            background-color: rgba(239, 68, 68, 0.05);
+        }
+        .col-right {
+            border: 2px solid #22C55E; /* green-500 */
+            background-color: rgba(34, 197, 94, 0.05);
+        }
+        .col-wrong h3 { color: #F87171; /* red-400 */ }
+        .col-right h3 { color: #4ADE80; /* green-400 */ }
+        
+        /* Slide Công cụ/Biểu mẫu */
+        .slide-tool table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 1.2rem;
+        }
+        .slide-tool th, .slide-tool td {
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            padding: 0.75rem;
+            text-align: left;
+        }
+        .slide-tool th {
+            background-color: var(--color-blue-dark);
+            color: white;
+        }
+
+    </style>
+</head>
+<body class="bg-black text-white">
+
+    <div id="presentation-container">
+        
+        <div class="slide-card">
+            
+            <div class="slide active slide-title" id="slide-1" 
+                 style="background-image: linear-gradient(rgba(26, 35, 126, 0.75), rgba(26, 35, 126, 0.75)), url('https://images.unsplash.com/photo-1517048676732-d65bc937f952?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wzNjAzNTV8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBtZWV0aW5nJTIwZGlzY3Vzc2lvbnxlbnwwfHx8fDE3MzExNzEyNTR8MA&ixlib=rb-4.0.3&q=80&w=1080');"
+                 data-notes="Chào mừng các nhà lãnh đạo. Hôm nay chúng ta sẽ nói về một kỹ năng cực kỳ nhỏ nhưng có tác động lớn: cách giữ cho cuộc họp giao ban đi đúng hướng.">
+                <h1 contenteditable="true">KỸ NĂNG ĐIỀU PHỐI HỌP GIAO BAN</h1>
+                <h3 contenteditable="true">Tập trung vào "Hành Động Tiếp Theo" thay vì "Giải Quyết Vấn Đề"</h3>
+            </div>
+
+            <div class="slide slide-toc" id="slide-2"
+                 data-notes="Sau module này, bạn sẽ làm được 2 việc: 1. Nhận diện được cái bẫy 'sa đà' và 2. Áp dụng kỹ thuật điều phối để tạo ra hành động cụ thể.">
+                <h2 contenteditable="true">MỤC TIÊU HỌC TẬP</h2>
+                <ul contenteditable="true">
+                    <li><i class="ph-bold ph-check-circle"></i>Phân biệt rõ ràng giữa "Giải quyết vấn đề tại chỗ" và "Ra quyết định hành động".</li>
+                    <li><i class="ph-bold ph-check-circle"></i>Nắm vững kỹ thuật điều phối để giữ cuộc họp hiệu quả, đúng mục tiêu và thời gian.</li>
+                    <li><i class="ph-bold ph-check-circle"></i>Biết cách sử dụng công cụ "Action Tracker" để theo dõi cam kết.</li>
+                </ul>
+            </div>
+
+            <div class="slide slide-toc" id="slide-3"
+                 data-notes="Chúng ta sẽ đi qua 3 phần: Tình huống, Phân tích và Công cụ.">
+                <h2 contenteditable="true">CẤU TRÚC NỘI DUNG</h2>
+                <ul contenteditable="true">
+                    <li><i class="ph-bold ph-number-circle-one"></i>PHẦN 1: BỐI CẢNH TÌNH HUỐNG (CASE STUDY)</li>
+                    <li><i class="ph-bold ph-number-circle-two"></i>PHẦN 2: PHÂN TÍCH ĐÚNG / SAI (MINH HỌA)</li>
+                    <li><i class="ph-bold ph-number-circle-three"></i>PHẦN 3: CÔNG CỤ & HƯỚNG DẪN THỰC HÀNH</li>
+                </ul>
+            </div>
+
+            <div class="slide slide-section-title" id="slide-4">
+                <h3 contenteditable="true" class="text-white">PHẦN 1</h3>
+                <h2 contenteditable="true">BỐI CẢNH TÌNH HUỐNG</h2>
+            </div>
+
+            <div class="slide" id="slide-5"
+                 data-notes="Tình huống rất quen thuộc: Marketing phàn nàn Vận hành giao chậm. Vận hành ngay lập tức phản bác. Xung đột nổ ra.">
+                <h2 contenteditable="true">TÌNH HUỐNG: XUNG ĐỘT NẢY SINH</h2>
+                <p contenteditable="true">Trong cuộc họp giao ban đầu tuần, Quản lý Marketing báo cáo:</p>
+                <blockquote class="border-l-4 border-orange-500 pl-4 py-2 my-4 bg-gray-800" contenteditable="true">
+                    "Tuần này ưu tiên đẩy mạnh sản phẩm A, nhưng đang có rào cản là tuần trước Vận hành giao chậm 20% đơn, khách phàn nàn rất nhiều."
+                </blockquote>
+                <p contenteditable="true">Quản lý Vận hành ngay lập tức phản hồi:</p>
+                <blockquote class="border-l-4 border-blue-400 pl-4 py-2 my-4 bg-gray-800" contenteditable="true">
+                    "Team tôi quá tải vì Marketing chạy chương trình đột xuất mà không báo trước dự kiến số lượng. Đơn tăng 200% thì sao chúng tôi xoay xở kịp?"
+                </blockquote>
+            </div>
+
+            <div class="slide slide-section-title" id="slide-6">
+                <h3 contenteditable="true" class="text-white">PHẦN 2</h3>
+                <h2 contenteditable="true">PHÂN TÍCH ĐÚNG / SAI</h2>
+            </div>
+            
+            <div class="slide" id="slide-7"
+                 data-notes="Đây là cách làm sai. CEO Hoàn cố gắng tìm hiểu 'ai đúng ai sai'. Cuộc họp biến thành một phiên tòa. Marketing nói 1, Vận hành nói 2. Các phòng ban khác bắt đầu chán nản. 20 phút trôi qua, không có gì được giải quyết.">
+                <h2 contenteditable="true" class="text-red-500">MINH HỌA SAI: CỐ GẮNG GIẢI QUYẾT VẤN ĐỀ NGAY TẠI CHỖ</h2>
+                <div class="build" contenteditable="true">
+                    <p class="visible"><i class="ph ph-arrow-right text-red-500"></i> <b class="text-red-400">CEO Hoàn:</b> "Tại sao Marketing không thông báo? Quy trình làm việc thế nào?"</p>
+                    <p><i class="ph ph-arrow-right text-red-500"></i> <b class="text-red-400">Marketing:</b> "Tôi có gửi email, nhưng Vận hành không xác nhận..."</p>
+                    <p><i class="ph ph-arrow-right text-red-500"></i> <b class="text-red-400">Vận hành:</b> "Email đó không nói rõ dự kiến số lượng tăng đột biến..."</p>
+                    <p><i class="ph ph-arrow-right text-red-500"></i> <b class="text-red-400">Kinh doanh (tham gia):</b> "Đúng đấy, khách của tôi cũng đang kêu..."</p>
+                    <p class="mt-8 text-2xl"><i class="ph ph-warning-circle text-yellow-400"></i> <b class="text-yellow-400">HẬU QUẢ:</b> 20 phút trôi qua, sa đà vào tranh luận. Các quản lý khác (Nhân sự, Kế toán) phải "ngồi nghe" một vấn đề không liên quan. Cuộc họp "cháy" giờ.</p>
+                </div>
+            </div>
+
+            <div class="slide" id="slide-8">
+                <h2 contenteditable="true" class="text-green-500">MINH HỌA ĐÚNG: TẬP TRUNG VÀO "HÀNH ĐỘNG TIẾP THEO"</h2>
+                <p contenteditable="true">CEO Hoàn ngay lập tức dừng tranh luận và điều phối để tìm "Next Actions".</p>
+                <p class="text-2xl mt-4" contenteditable="true">Hãy xem CEO Hoàn làm thế nào...</p>
+            </div>
+
+            <div class="slide" id="slide-9"
+                 data-notes="Đây là cách làm đúng. Bước 1: CEO dừng tranh luận ngay. Ghi nhận vấn đề 'quy trình' để họp riêng. Bước 2: CEO hỏi về vấn đề TỨC THỜI. Bước 3: CEO hỏi về CAM KẾT và ĐIỀU KIỆN.">
+                <h2 contenteditable="true" class="text-green-500">CÁCH LÀM ĐÚNG (1/2): KỸ THUẬT ĐIỀU PHỐI</h2>
+                <div class="build" contenteditable="true">
+                    <p class="visible"><b class="text-green-400">1. CEO DỪNG TRANH LUẬN:</b></p>
+                    <blockquote class="ml-8 my-2 p-2 bg-gray-800 rounded">"Cảm ơn 2 bộ phận. Vấn đề 'Quy trình' này quan trọng, nhưng chúng ta không thể thiết kế lại nó trong 5 phút này. Thư ký Hải ghi lại, chúng ta sẽ họp riêng."</blockquote>
+                    
+                    <p class="mt-4"><b class="text-green-400">2. CEO HỎI VỀ HIỆN TẠI (Sự vụ):</b></p>
+                    <blockquote class="ml-8 my-2 p-2 bg-gray-800 rounded">"Chị A (Marketing), chị cần gì TỨC THỜI từ Vận hành để tiếp tục chương trình tuần này?"</blockquote>
+                    
+                    <p class="mt-4"><b class="text-green-400">3. CEO HỎI VỀ CAM KẾT & ĐIỀU KIỆN:</b></p>
+                    <blockquote class="ml-8 my-2 p-2 bg-gray-800 rounded">"Anh B (Vận hành), anh có làm được không? Nếu không, anh cần gì TỪ Marketing để làm được?"</blockquote>
+                </div>
+            </div>
+
+            <div class="slide" id="slide-10"
+                 data-notes="Và đây là kết quả. Chỉ trong 5 phút, CEO Hoàn chốt được 3 'Hành động tiếp theo' rõ ràng. Hành động 1, 2 giải quyết sự vụ. Hành động 3 giải quyết gốc rễ, nhưng ở một cuộc họp khác.">
+                <h2 contenteditable="true" class="text-green-500">CÁCH LÀM ĐÚNG (2/2): CHỐT HÀNH ĐỘNG (NEXT ACTIONS)</h2>
+                <p contenteditable="true">Sau 5 phút điều phối, CEO Hoàn chốt 3 "Hành động tiếp theo" và giao Thư ký Hải ghi lại:</p>
+                <div class="build mt-4" contenteditable="true">
+                    <div class="visible p-3 bg-gray-800 rounded mb-3">
+                        <span class="text-orange-400 font-bold">HÀNH ĐỘNG 1 (Sự vụ):</span> Vận hành xử lý dứt điểm 100% đơn tồn tuần trước.<br>
+                        <span class="text-sm text-gray-400">(PIC: Vận hành | Deadline: Hết hôm nay)</span>
+                    </div>
+                    <div class="p-3 bg-gray-800 rounded mb-3">
+                        <span class="text-orange-400 font-bold">HÀNH ĐỘNG 2 (Phối hợp):</span> Marketing gửi forecast số lượng 9h sáng hàng ngày. Vận hành cam kết nguồn lực.<br>
+                        <span class="text-sm text-gray-400">(PIC: Marketing, Vận hành | Deadline: Hàng ngày)</span>
+                    </div>
+                    <div class="p-3 bg-gray-800 rounded">
+                        <span class="text-orange-400 font-bold">HÀNH ĐỘNG 3 (Gốc rễ):</span> Marketing & Vận hành họp 30 phút thống nhất 'Quy trình'.<br>
+                        <span class="text-sm text-gray-400">(PIC: Marketing, Vận hành | Deadline: 17:00 chiều nay)</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="slide" id="slide-11">
+                <h2 contenteditable="true">SO SÁNH HIỆU QUẢ</h2>
+                <div class="comparison-grid mt-4">
+                    <div class="comparison-col col-wrong" contenteditable="true">
+                        <h3><i class="ph ph-x-circle"></i> CÁCH LÀM SAI</h3>
+                        <ul class="list-disc pl-6 mt-4">
+                            <li>Mất 20 phút (hoặc hơn)</li>
+                            <li>Tập trung vào "Quá khứ" (Ai đúng/sai)</li>
+                            <li>Không ra được quyết định</li>
+                            <li>Lãng phí thời gian của các bộ phận khác</li>
+                            <li>Tạo không khí căng thẳng, phòng thủ</li>
+                        </ul>
+                    </div>
+                    <div class="comparison-col col-right" contenteditable="true">
+                        <h3><i class="ph ph-check-circle"></i> CÁCH LÀM ĐÚNG</h3>
+                        <ul class="list-disc pl-6 mt-4">
+                            <li>Chỉ mất 5 phút</li>
+                            <li>Tập trung vào "Hiện tại & Tương lai"</li>
+                            <li>Ra được 3 hành động rõ ràng</li>
+                            <li>Tôn trọng thời gian của mọi người</li>
+                            <li>Giải quyết vấn đề, giữ đà tiến lên</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="slide slide-section-title" id="slide-12">
+                <h3 contenteditable="true" class="text-white">PHẦN 3</h3>
+                <h2 contenteditable="true">CÔNG CỤ & HƯỚNG DẪN</h2>
+            </div>
+            
+            <div class="slide slide-tool" id="slide-13"
+                 data-notes="Đây chính là công cụ mà Thư ký Hải sẽ sử dụng (Bảng 3). Nó biến các cam kết miệng thành văn bản và được theo dõi hàng tuần.">
+                <h2 contenteditable="true">CÔNG CỤ THỰC HÀNH: BẢNG THEO DÕI HÀNH ĐỘNG</h2>
+                <p contenteditable="true">Đây là công cụ Thư ký (Hải) dùng để ghi lại và theo dõi "Next Actions" sau mỗi cuộc họp.</p>
+                <table class="mt-4" contenteditable="true">
+                    <thead>
+                        <tr>
+                            <th>STT</th>
+                            <th>Nội dung công việc (Đã thống nhất)</th>
+                            <th>Người/Bộ phận Phụ trách</th>
+                            <th>Deadline</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1</td>
+                            <td>Họp 30 phút thống nhất 'Quy trình' KM.</td>
+                            <td>Marketing (A), Vận hành (B)</td>
+                            <td>17:00 Thứ Hai</td>
+                        </tr>
+                        <tr>
+                            <td>2</td>
+                            <td>...</td>
+                            <td>...</td>
+                            <td>...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="slide" id="slide-14">
+                <h2 contenteditable="true">HƯỚNG DẪN CHI TIẾT VAI TRÒ</h2>
+                <div contenteditable="true">
+                    <h3 class="mt-4">Vai trò của CEO (Trần Thị Kim Hoàn):</h3>
+                    <ul class="list-disc pl-6">
+                        <li><b>Người giữ nhịp:</b> Dũng cảm ngắt lời khi thảo luận đi chệch hướng.</li>
+                        <li><b>Người ra quyết định:</b> Chỉ định rõ ràng "Ai" làm "Việc gì" và "Khi nào".</li>
+                        <li><b>Người thúc đẩy:</b> Liên tục hỏi "Hành động tiếp theo là gì?"</li>
+                    </ul>
+
+                    <h3 class="mt-8">Vai trò của Thư ký (Hải):</h3>
+                    <ul class="list-disc pl-6">
+                        <li><b>Người ghi chép:</b> Ghi lại chính xác các "Next Actions" vào Bảng 3.</li>
+                        <li><b>Người theo dõi:</b> Gửi biên bản họp ngay sau 2 giờ và theo dõi trạng thái các hành động này cho tuần sau.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="slide" id="slide-15"
+                 data-notes="Hãy nhớ, họp giao ban là để 'align' (thống nhất) và 'unblock' (tháo gỡ), không phải để thiết kế giải pháp. Nhiệm vụ của bạn là tạo ra hành động tiếp theo.">
+                <h2 contenteditable="true">TỔNG KẾT MODULE</h2>
+                <blockquote class="text-4xl leading-snug border-l-8 border-orange-500 pl-8 py-4 my-8 bg-gray-800" contenteditable="true">
+                    Nhiệm vụ của Lãnh đạo trong họp giao ban không phải là tìm ra "Giải Pháp Cuối Cùng", mà là tạo ra "Hành Động Tiếp Theo" rõ ràng nhất.
+                </blockquote>
+            </div>
+
+            <div class="slide slide-title" id="slide-16" 
+                 style="background-image: linear-gradient(rgba(0, 150, 136, 0.8), rgba(0, 150, 136, 0.8)), url('https://images.unsplash.com/photo-1523240795612-9a054b0db644?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wzNjAzNTV8MHwxfHNlYXJjaHwxfHxhY3Rpb24lMjBwbGFuJTIwY29sbGFib3JhdGlvbnxlbnwwfHx8fDE3MzExNzEzNDV8MA&ixlib=rb-4.0.3&q=80&w=1080');">
+                <h1 contenteditable="true">CẢM ƠN</h1>
+                <h3 contenteditable="true">Hãy áp dụng ngay trong cuộc họp giao ban tuần tới!</h3>
+            </div>
+
+        </div> 
+        </div> 
+    <div class="controls-overlay" id="controls-overlay">
+        
+        <div class="nav-arrow" id="prev-slide"><i class="ph-bold ph-caret-left text-2xl"></i></div>
+        <div class="nav-arrow" id="next-slide"><i class="ph-bold ph-caret-right text-2xl"></i></div>
+
+        <div id="progress-bar"></div>
+
+        <div id="page-number"></div>
+        
+        <div id="export-controls">
+            <button classclass="export-btn" id="export-html-btn">Xuất HTML</button>
+            <button class="export-btn" id="export-pdf-btn">Xuất PDF</button>
+        </div>
+    </div>
+    
+    <div id="app-footer" contenteditable="true">
+        Bản quyền thuộc Rosie Đào Hạnh Giang CEO Build Talents
+    </div>
+
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // --- Cấu hình ---
+            const slides = document.querySelectorAll('.slide');
+            const totalSlides = slides.length;
+            let currentSlide = 0;
+            let speakerWindow = null;
+            let buildItems = [];
+            let currentBuildItem = 0;
+            let controlsTimeout;
+
+            const progressBar = document.getElementById('progress-bar');
+            const pageNumberEl = document.getElementById('page-number');
+            const controlsOverlay = document.getElementById('controls-overlay');
+
+            // --- Khởi tạo ---
+            function init() {
+                createProgressBar();
+                showSlide(currentSlide);
+                setupEventListeners();
+                updatePageNumber();
+                autoHideControls();
+            }
+
+            // --- Điều hướng Slide ---
+            function showSlide(index) {
+                slides.forEach((slide, i) => {
+                    slide.classList.remove('active');
+                    if (i === index) {
+                        slide.classList.add('active');
+                    }
+                });
+                updateProgressBar(index);
+                updatePageNumber();
+                updateSpeakerWindow();
+                
+                // Reset hiệu ứng "build" cho slide mới
+                resetBuildAnimations(slides[index]);
+            }
+
+            function nextSlide() {
+                // Kiểm tra xem còn "build items" trên slide hiện tại không
+                if (currentBuildItem < buildItems.length) {
+                    showNextBuildItem();
+                } else {
+                    if (currentSlide < totalSlides - 1) {
+                        currentSlide++;
+                        showSlide(currentSlide);
+                    }
+                }
+            }
+
+            function prevSlide() {
+                if (currentSlide > 0) {
+                    currentSlide--;
+                    showSlide(currentSlide);
+                }
+            }
+            
+            // --- Hiệu ứng Xuất hiện (Build) ---
+            function resetBuildAnimations(slide) {
+                buildItems = slide.querySelectorAll('.build > *');
+                currentBuildItem = 0;
+                buildItems.forEach(item => {
+                    // Chỉ để lại item đầu tiên nếu có (thường là '.visible')
+                    if (!item.classList.contains('visible')) {
+                        item.classList.remove('visible');
+                    } else {
+                        currentBuildItem = 1; // Bắt đầu từ item thứ 2
+                    }
+                });
+            }
+
+            function showNextBuildItem() {
+                if (currentBuildItem < buildItems.length) {
+                    buildItems[currentBuildItem].classList.add('visible');
+                    currentBuildItem++;
+                    updateSpeakerWindow(); // Cập nhật speaker window với build mới
+                }
+            }
+
+            // --- Cập nhật Giao diện (UI) ---
+            function createProgressBar() {
+                for (let i = 0; i < totalSlides; i++) {
+                    const dot = document.createElement('div');
+                    dot.classList.add('progress-dot');
+                    dot.dataset.index = i;
+                    dot.addEventListener('click', () => {
+                        currentSlide = i;
+                        showSlide(i);
+                    });
+                    progressBar.appendChild(dot);
+                }
+            }
+
+            function updateProgressBar(index) {
+                const dots = document.querySelectorAll('.progress-dot');
+                dots.forEach((dot, i) => {
+                    dot.classList.toggle('active', i === index);
+                });
+            }
+            
+            function updatePageNumber() {
+                pageNumberEl.textContent = `${currentSlide + 1} / ${totalSlides}`;
+            }
+
+            // --- Chế độ Diễn giả (Phím P) ---
+            function openSpeakerMode() {
+                if (speakerWindow && !speakerWindow.closed) {
+                    speakerWindow.focus();
+                    return;
+                }
+                
+                speakerWindow = window.open('', 'SpeakerNotes', 'width=800,height=600');
+                if (!speakerWindow) {
+                    alert('Vui lòng cho phép cửa sổ bật lên (pop-ups) để sử dụng Chế độ Diễn giả.');
+                    return;
+                }
+                
+                speakerWindow.document.body.innerHTML = `
+                    <style>
+                        body { font-family: sans-serif; background: #222; color: #eee; margin: 0; padding: 1rem; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto; height: 100vh; box-sizing: border-box; gap: 1rem; }
+                        h2 { margin-top: 0; color: #FF9800; }
+                        #current-slide-preview { grid-column: 1 / 2; grid-row: 1 / 2; background: #333; border: 1px solid #555; border-radius: 8px; overflow: hidden; }
+                        #next-slide-preview { grid-column: 2 / 3; grid-row: 1 / 2; background: #333; border: 1px solid #555; border-radius: 8px; overflow: hidden; }
+                        #notes { grid-column: 1 / 3; grid-row: 2 / 3; background: #282828; padding: 1rem; border-radius: 8px; overflow-y: auto; height: 200px; font-size: 1.2rem; line-height: 1.5; }
+                        .preview-container { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+                        /* Cần 1 bản sao CSS của slide-card để preview */
+                        .slide-card-preview { transform: scale(0.25); transform-origin: center center; width: 1100px; aspect-ratio: 16 / 9; background: #111827; overflow: hidden; }
+                    </style>
+                    <h2>Slide Hiện tại</h2>
+                    <div id="current-slide-preview"></div>
+                    <h2>Slide Tiếp theo</h2>
+                    <div id="next-slide-preview"></div>
+                    <div id="notes">
+                        <h2>Ghi chú:</h2>
+                        <div id="notes-content"></div>
+                    </div>
+                `;
+                
+                updateSpeakerWindow();
+            }
+            
+            function updateSpeakerWindow() {
+                if (!speakerWindow || speakerWindow.closed) return;
+
+                const currentSlideEl = slides[currentSlide];
+                const nextSlideEl = slides[currentSlide + 1];
+
+                // Cập nhật Ghi chú
+                const notesContent = speakerWindow.document.getElementById('notes-content');
+                const notes = currentSlideEl.dataset.notes || "Không có ghi chú cho slide này.";
+                notesContent.innerHTML = notes.replace(/\n/g, '<br>');
+
+                // Cập nhật Preview (Phiên bản đơn giản)
+                // Một phiên bản đầy đủ sẽ cần clone DOM và CSS, ở đây ta dùng HTML
+                const currentPreview = speakerWindow.document.getElementById('current-slide-preview');
+                currentPreview.innerHTML = `<div style="padding: 2rem; font-family: 'Oswald', sans-serif; font-size: 24pt; color: white; background: #111827; width: 100%; height: 100%; box-sizing: border-box;">${currentSlideEl.innerHTML}</div>`;
+                
+                const nextPreview = speakerWindow.document.getElementById('next-slide-preview');
+                if (nextSlideEl) {
+                    nextPreview.innerHTML = `<div style="padding: 2rem; font-family: 'Oswald', sans-serif; font-size: 24pt; color: white; background: #111827; width: 100%; height: 100%; box-sizing: border-box;">${nextSlideEl.innerHTML}</div>`;
+                } else {
+                    nextPreview.innerHTML = '<div style="padding: 2rem; display: flex; justify-content: center; align-items: center; height: 100%;">Kết thúc</div>';
+                }
+            }
+            
+            // --- Chế độ Toàn màn hình (Phím F) ---
+            function toggleFullScreen() {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen();
+                } else {
+                    if (document.exitFullscreen) {
+                        document.exitFullscreen();
+                    }
+                }
+            }
+
+            // --- Tự động ẩn Điều khiển ---
+            function autoHideControls() {
+                clearTimeout(controlsTimeout);
+                controlsOverlay.classList.remove('hidden');
+                controlsTimeout = setTimeout(() => {
+                    controlsOverlay.classList.add('hidden');
+                }, 2500); // Ẩn sau 2.5 giây
+            }
+
+            // --- Xuất bản ---
+            function exportToHTML() {
+                // Tạo một bản sao HTML chỉ chứa nội dung cần thiết
+                const clone = document.documentElement.cloneNode(true);
+                
+                // Xóa các script, nút điều khiển không cần thiết
+                clone.querySelector('script').remove();
+                clone.querySelector('#controls-overlay').remove();
+                clone.querySelector('#export-controls').remove();
+                
+                // Logic để hiển thị tất cả slide (nếu muốn) hoặc chỉ slide hiện tại
+                // Ở đây ta tạo 1 file chứa tất cả slide
+                clone.querySelectorAll('.slide').forEach(s => {
+                    s.style.display = 'flex';
+                    s.style.opacity = '1';
+                    s.style.position = 'relative';
+                    s.style.marginBottom = '20px'; // Ngăn cách các slide
+                });
+                clone.querySelector('.slide-card').style.height = 'auto';
+                clone.querySelector('#presentation-container').style.height = 'auto';
+
+
+                const htmlContent = clone.outerHTML;
+                const blob = new Blob([htmlContent], { type: 'text/html' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = 'ky-nang-dieu-phoi.html';
+                a.click();
+            }
+
+            function exportToPDF() {
+                alert("Đang chuẩn bị xuất PDF... Vui lòng chờ.");
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({
+                    orientation: 'landscape',
+                    unit: 'px',
+                    format: [1100, (1100 * 9 / 16)] // Kích thước slide 16:9
+                });
+
+                const slideCard = document.querySelector('.slide-card');
+                const originalActive = currentSlide;
+                let processedSlides = 0;
+
+                slides.forEach((slide, index) => {
+                    // Tạm thời kích hoạt slide để render
+                    showSlide(index);
+                    
+                    setTimeout(() => { // Đợi 1 chút để DOM cập nhật
+                        html2canvas(slideCard, { 
+                            scale: 2, // Tăng chất lượng
+                            useCORS: true 
+                        }).then(canvas => {
+                            const imgData = canvas.toDataURL('image/png');
+                            const pdfWidth = pdf.internal.pageSize.getWidth();
+                            const pdfHeight = pdf.internal.pageSize.getHeight();
+                            
+                            if (index > 0) {
+                                pdf.addPage([pdfWidth, pdfHeight], 'landscape');
+                            }
+                            pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+                            
+                            processedSlides++;
+                            
+                            if (processedSlides === totalSlides) {
+                                pdf.save('ky-nang-dieu-phoi.pdf');
+                                // Khôi phục slide ban đầu
+                                showSlide(originalActive);
+                                alert("Xuất PDF hoàn tất!");
+                            }
+                        });
+                    }, 200 * index); // Dàn đều thời gian render
+                });
+            }
+
+            // --- Lắng nghe Sự kiện ---
+            function setupEventListeners() {
+                document.getElementById('next-slide').addEventListener('click', nextSlide);
+                document.getElementById('prev-slide').addEventListener('click', prevSlide);
+                
+                document.getElementById('export-html-btn').addEventListener('click', exportToHTML);
+                document.getElementById('export-pdf-btn').addEventListener('click', exportToPDF);
+
+                document.addEventListener('keydown', (e) => {
+                    if (e.target.isContentEditable) return; // Không điều hướng khi đang sửa text
+
+                    if (e.key === 'ArrowRight' || e.key === ' ') {
+                        nextSlide();
+                    } else if (e.key === 'ArrowLeft') {
+                        prevSlide();
+                    } else if (e.key.toLowerCase() === 'f') {
+                        toggleFullScreen();
+                    } else if (e.key.toLowerCase() === 'p') {
+                        openSpeakerMode();
+                    }
+                });
+                
+                // Tự động ẩn/hiện điều khiển
+                document.addEventListener('mousemove', autoHideControls);
+            }
+
+            // Chạy!
+            init();
+        });
+    </script>
+</body>
+</html>
